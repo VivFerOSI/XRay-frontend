@@ -5,6 +5,7 @@ import { Campo, Texto, campo } from './EditorCampos'
 import VistaPrevia360 from './VistaPrevia360'
 import { SeccionInvitacion360 } from './EditorCierre'
 import ListaTerceraPersona from './ListaTerceraPersona'
+import EditorCorreo360 from './EditorCorreo360'
 
 /**
  * La configuración de la evaluación 360° de un cuestionario.
@@ -130,6 +131,8 @@ export default function Editor360({ def, editar, faltanTerceras }) {
           </span>
         </label>
       )}
+
+      <EditorCorreo360 def={def} editar={editar} />
 
       <div className="border-t border-white/8 pt-5">
         <p className="font-body text-[11px] uppercase tracking-wider text-white/40 mb-3">

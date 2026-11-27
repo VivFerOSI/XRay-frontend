@@ -18,6 +18,9 @@ export default function VistaPrevia360({ assessmentKey, onCerrar }) {
   const [d, setD] = useState(null)
   const [error, setError] = useState('')
   const [pestana, setPestana] = useState('formulario')
+  // El correo no es uno solo: dice cosas distintas según haya abierto la
+  // ronda la persona evaluada o la empresa, así que se revisan los dos.
+  const [quienConvoca, setQuienConvoca] = useState('empresa')
 
   useEffect(() => {
     adminApi
@@ -31,6 +34,20 @@ export default function VistaPrevia360({ assessmentKey, onCerrar }) {
         setEstado('error')
       })
   }, [assessmentKey])
+
+  const convoca = (id, texto) => (
+    <button
+      type="button"
+      onClick={() => setQuienConvoca(id)}
+      className={`px-3 h-8 rounded-full font-body text-[11px] transition-colors ${
+        quienConvoca === id
+          ? 'border border-gold/50 bg-gold/10 text-gold'
+          : 'border border-white/12 text-white/50 hover:text-white/80 hover:border-white/25'
+      }`}
+    >
+      {texto}
+    </button>
+  )
 
   const tab = (id, icono, texto) => (
     <button
@@ -128,13 +145,26 @@ export default function VistaPrevia360({ assessmentKey, onCerrar }) {
             </div>
           ) : (
             <>
+              <div className="flex gap-2 mb-3 flex-wrap">
+                {convoca('empresa', 'La organiza la empresa')}
+                {convoca('persona', 'La abre la persona evaluada')}
+              </div>
               <iframe
                 title="Correo de invitación"
-                srcDoc={d.correoInvitacion}
+                srcDoc={
+                  quienConvoca === 'empresa'
+                    ? (d.correoInvitacionEmpresa ?? d.correoInvitacion)
+                    : d.correoInvitacion
+                }
                 sandbox=""
                 className="w-full h-[32rem] rounded-lg border border-white/10 bg-white"
               />
               <p className="font-body text-white/35 text-[11px] leading-relaxed mt-3">
+                {quienConvoca === 'empresa'
+                  ? 'Es el que se manda cuando la ronda se arma desde el panel. No dice que la persona evaluada eligió a nadie, porque no lo hizo.'
+                  : 'Es el que se manda cuando la ronda la abre la propia persona desde su informe.'}
+              </p>
+              <p className="font-body text-white/35 text-[11px] leading-relaxed mt-1">
                 {d.destinatario
                   ? `Cuando se cierre la ronda, el informe comparativo va a ${d.destinatario}` +
                     (d.copiaAlEvaluado ? ' y también a la persona evaluada.' : '.')
