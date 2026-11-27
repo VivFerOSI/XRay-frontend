@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import { Loader2, LogIn } from 'lucide-react'
+import { Eye, EyeOff, Loader2, LogIn } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { Input } from '@/components/ui/input'
 import { adminApi } from '@/lib/adminApi'
@@ -15,6 +15,9 @@ export default function AdminLogin() {
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
   const [enviando, setEnviando] = useState(false)
+  // Escribir una contraseña larga a ciegas, y encima en una pantalla
+  // compartida, es la forma más común de errarle tres veces seguidas.
+  const [verClave, setVerClave] = useState(false)
   const navigate = useNavigate()
   const location = useLocation()
 
@@ -62,14 +65,28 @@ export default function AdminLogin() {
             <label htmlFor="password" className="font-body text-[11px] text-white/40 tracking-widest uppercase">
               Contraseña
             </label>
-            <Input
-              id="password"
-              type="password"
-              autoComplete="current-password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={inputClass}
-            />
+            <div className="relative">
+              <Input
+                id="password"
+                type={verClave ? 'text' : 'password'}
+                autoComplete="current-password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                className={`${inputClass} pr-10`}
+              />
+              <button
+                type="button"
+                onClick={() => setVerClave((v) => !v)}
+                // tabIndex -1 para que Tab vaya del campo al botón de entrar,
+                // que es lo que se espera al tipear una contraseña.
+                tabIndex={-1}
+                aria-label={verClave ? 'Ocultar la contraseña' : 'Mostrar la contraseña'}
+                aria-pressed={verClave}
+                className="absolute right-0 top-1/2 -translate-y-1/2 p-2 text-white/35 hover:text-gold transition-colors"
+              >
+                {verClave ? <EyeOff size={16} /> : <Eye size={16} />}
+              </button>
+            </div>
           </div>
         </div>
 
