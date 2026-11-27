@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
@@ -16,12 +16,18 @@ export default function Autoevaluacion() {
   // `key` viene de /autoevaluacion/:key. Sin él se sirve el cuestionario
   // por defecto, que es la ruta que ya estaba publicada.
   const { key } = useParams()
-  const [phase, setPhase] = useState('loading') // loading|error|intro|datos|quiz|contacto|result
+  // `?seguimiento=1` pide la segunda vuelta: el mismo cuestionario más las
+  // preguntas sobre cuánto cambió cada pilar. El enlace lo manda la empresa.
+  const [params] = useSearchParams()
+  const seguimiento = params.get('seguimiento') === '1'
+  const [phase, setPhase] = useState('loading') // loading|error|intro|datos|quiz|extras|contacto|result
   const [content, setContent] = useState(null)
   const [org, setOrg] = useState({})
   const [answers, setAnswers] = useState({}) // questionId -> 1..5
   const [pilarStep, setPilarStep] = useState(0)
   const [norte, setNorte] = useState('')
+  const [abiertas, setAbiertas] = useState({}) // key -> texto
+  const [retros, setRetros] = useState({}) // pilarKey -> 1..n
   const [contacto, setContacto] = useState({ nombreContacto: '', email: '', telefono: '' })
   const [consent, setConsent] = useState(false)
   const [result, setResult] = useState(null)
@@ -34,7 +40,7 @@ export default function Autoevaluacion() {
 
   useEffect(() => {
     stressTestApi
-      .content(key)
+      .content(key, seguimiento)
       .then((data) => {
         setContent(data)
         setPhase('intro')
@@ -63,6 +69,18 @@ export default function Autoevaluacion() {
     [org, content],
   )
   const pilarComplete = currentPilar?.questions.every((q) => answers[q.id]) ?? false
+
+  // El paso intermedio existe sólo si el cuestionario pide algo ahí: texto
+  // libre, o cuánto cambió cada pilar en la segunda vuelta.
+  const preguntasAbiertas = content?.preguntasAbiertas ?? []
+  const retroPreguntas = content?.seguimiento?.preguntas ?? []
+  const escalaRetro = content?.seguimiento?.escala ?? []
+  const hayExtras = preguntasAbiertas.length > 0 || retroPreguntas.length > 0
+  const extrasCompleto =
+    retroPreguntas.every((r) => retros[r.pilarKey]) &&
+    preguntasAbiertas
+      .filter((q) => q.obligatoria)
+      .every((q) => (abiertas[q.key] ?? '').trim())
   /**
    * Qué falta para poder enviar, en palabras.
    *
@@ -95,12 +113,23 @@ export default function Autoevaluacion() {
     setError('')
     setBusy(true)
     try {
+      // Los cuatro datos originales tienen columna propia en la base; los
+      // campos agregados desde el panel viajan juntos en `datosExtra`.
+      const COLUMNAS_PROPIAS = ['nombreEmprendimiento', 'sector', 'antiguedad', 'tamanoEquipo']
+      const propios = {}
+      const datosExtra = {}
+      for (const [k, v] of Object.entries(org)) {
+        if (COLUMNAS_PROPIAS.includes(k)) propios[k] = v
+        else if (String(v ?? '').trim()) datosExtra[k] = String(v).trim()
+      }
+
       const payload = {
         nombreEmprendimiento: '',
         sector: '',
         antiguedad: '',
         tamanoEquipo: '',
-        ...org,
+        ...propios,
+        ...(Object.keys(datosExtra).length > 0 ? { datosExtra } : {}),
         nombreContacto: contacto.nombreContacto.trim(),
         email: contacto.email.trim(),
         telefono: contacto.telefono.trim() || undefined,
@@ -110,6 +139,19 @@ export default function Autoevaluacion() {
           questionId: Number(id),
           value,
         })),
+        // Sólo lo que este cuestionario pidió: una clave suelta no viaja.
+        ...(preguntasAbiertas.length > 0
+          ? {
+              respuestasAbiertas: Object.fromEntries(
+                preguntasAbiertas
+                  .map((q) => [q.key, (abiertas[q.key] ?? '').trim()])
+                  .filter(([, v]) => v),
+              ),
+            }
+          : {}),
+        ...(retroPreguntas.length > 0
+          ? { retrospectivas: retros, esSeguimiento: true }
+          : {}),
       }
       const data = await stressTestApi.submit(payload, key)
       setResult(data.result)
@@ -323,7 +365,11 @@ export default function Autoevaluacion() {
                   <ArrowLeft size={16} /> Atrás
                 </Button>
                 <Button
-                  onClick={() => (pilarStep === pilares.length - 1 ? setPhase('contacto') : setPilarStep(pilarStep + 1))}
+                  onClick={() =>
+                    pilarStep === pilares.length - 1
+                      ? setPhase(hayExtras ? 'extras' : 'contacto')
+                      : setPilarStep(pilarStep + 1)
+                  }
                   disabled={!pilarComplete}
                   className="bg-gold text-white hover:bg-gold/90 border-0 rounded-full px-7 h-11 font-body font-semibold text-sm gap-2 disabled:opacity-40"
                 >
@@ -332,6 +378,110 @@ export default function Autoevaluacion() {
               </div>
             </motion.div>
           </AnimatePresence>
+        )}
+
+        {/* ── CUÁNTO CAMBIÓ + TEXTO LIBRE ── */}
+        {phase === 'extras' && content && (
+          <motion.div initial={{ opacity: 0, y: 20 }} animate={{ opacity: 1, y: 0 }}>
+            {/*
+              Las retrospectivas van primero porque siguen el hilo de los
+              pilares que la persona acaba de responder; el texto libre
+              después, que es donde se suelta.
+            */}
+            {retroPreguntas.length > 0 && (
+              <div className="mb-14">
+                <h2 className="font-display font-bold text-white text-2xl mb-2">
+                  ¿Cuánto cambió?
+                </h2>
+                {content.seguimiento?.intro && (
+                  <p className="font-body text-white/55 text-sm leading-relaxed mb-8">
+                    {content.seguimiento.intro}
+                  </p>
+                )}
+
+                <div className="flex flex-col gap-8">
+                  {retroPreguntas.map((r) => (
+                    <div key={r.pilarKey}>
+                      <p className="font-body text-white/85 text-[15px] leading-relaxed mb-4">
+                        {r.texto}
+                      </p>
+                      <div className="flex flex-wrap gap-2">
+                        {escalaRetro.map((e) => {
+                          const elegido = retros[r.pilarKey] === e.value
+                          return (
+                            <button
+                              key={e.value}
+                              type="button"
+                              onClick={() =>
+                                setRetros((x) => ({ ...x, [r.pilarKey]: e.value }))
+                              }
+                              aria-pressed={elegido}
+                              className={`rounded-full border px-4 h-10 font-body text-xs transition-colors duration-150 ${
+                                elegido
+                                  ? 'border-gold bg-gold text-white font-semibold'
+                                  : 'border-white/15 text-white/60 hover:border-gold/50 hover:text-white'
+                              }`}
+                            >
+                              {e.label}
+                            </button>
+                          )
+                        })}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            {preguntasAbiertas.length > 0 && (
+              <div>
+                <h2 className="font-display font-bold text-white text-2xl mb-6">
+                  Para cerrar
+                </h2>
+                <div className="flex flex-col gap-8">
+                  {preguntasAbiertas.map((q) => (
+                    <label key={q.key} className="flex flex-col gap-2">
+                      <span className="font-body text-white/85 text-[15px] leading-relaxed">
+                        {q.texto}
+                        {!q.obligatoria && (
+                          <span className="text-white/35 text-sm"> (opcional)</span>
+                        )}
+                      </span>
+                      {q.ayuda && (
+                        <span className="font-body text-white/40 text-xs">{q.ayuda}</span>
+                      )}
+                      <textarea
+                        value={abiertas[q.key] ?? ''}
+                        onChange={(e) =>
+                          setAbiertas((x) => ({ ...x, [q.key]: e.target.value }))
+                        }
+                        rows={4}
+                        maxLength={4000}
+                        className="w-full bg-white/4 border border-white/12 rounded-xl px-4 py-3 text-white font-body text-sm leading-relaxed focus:outline-none focus:border-gold transition-colors duration-200 resize-y"
+                      />
+                    </label>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <div className="flex justify-between mt-12">
+              <Button
+                variant="ghost"
+                onClick={() => setPhase('quiz')}
+                className="text-white/60 hover:text-gold hover:bg-transparent gap-2"
+              >
+                <ArrowLeft size={16} /> Atrás
+              </Button>
+              <Button
+                onClick={() => setPhase('contacto')}
+                disabled={!extrasCompleto}
+                className="bg-gold text-white hover:bg-gold/90 border-0 rounded-full px-7 h-11 font-body font-semibold text-sm gap-2 disabled:opacity-40"
+              >
+                Casi listo <ArrowRight size={16} />
+              </Button>
+            </div>
+          </motion.div>
         )}
 
         {/* ── NORTE + CONTACTO ── */}
@@ -405,7 +555,7 @@ export default function Autoevaluacion() {
             )}
 
             <div className={`flex justify-between ${intento && faltantes.length > 0 ? 'mt-3' : 'mt-10'}`}>
-              <Button variant="ghost" onClick={() => setPhase('quiz')} className="text-white/60 hover:text-gold hover:bg-transparent gap-2">
+              <Button variant="ghost" onClick={() => setPhase(hayExtras ? 'extras' : 'quiz')} className="text-white/60 hover:text-gold hover:bg-transparent gap-2">
                 <ArrowLeft size={16} /> Atrás
               </Button>
               <Button

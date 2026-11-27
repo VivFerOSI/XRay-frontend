@@ -1,17 +1,37 @@
 import { motion } from 'framer-motion'
-import { Dumbbell, MessageCircle, Printer } from 'lucide-react'
+import { CalendarCheck, Dumbbell, MessageCircle, Printer } from 'lucide-react'
 import { Link } from 'react-router-dom'
 import { Button } from '@/components/ui/button'
 import PilarRadar from '@/components/PilarRadar'
 
 const WHATSAPP = 'https://wa.me/5491176766932'
 
-// Color del "semáforo" según el puntaje del pilar (5–25).
-export function bandColor(score) {
-  if (score >= 21) return { bar: 'bg-emerald-500', text: 'text-emerald-400' }
-  if (score >= 16) return { bar: 'bg-lime-500', text: 'text-lime-400' }
-  if (score >= 11) return { bar: 'bg-amber-500', text: 'text-amber-400' }
-  return { bar: 'bg-rose-500', text: 'text-rose-400' }
+/**
+ * Color del semáforo de un pilar.
+ *
+ * El índice es el `nivel` que calcula el servidor (0 = la banda más alta), no
+ * el puntaje: antes los cortes estaban fijos en 21/16/11, que sólo servía
+ * mientras todos los pilares tenían cinco afirmaciones. Desde que se pueden
+ * editar, un pilar puede ir de 3 a 15 y esos cortes lo pintaban siempre rojo.
+ *
+ * Los mismos cuatro colores están en `stress-test/colores.ts` del backend,
+ * que es lo que usan el PDF y los correos.
+ */
+const COLORES = [
+  { bar: 'bg-emerald-500', text: 'text-emerald-400' }, // verde
+  { bar: 'bg-yellow-400', text: 'text-yellow-300' }, // amarillo
+  { bar: 'bg-orange-500', text: 'text-orange-400' }, // anaranjado
+  { bar: 'bg-red-500', text: 'text-red-400' }, // rojo
+]
+
+export function bandColor(pilar) {
+  // Informes viejos que todavía no traen `nivel`: se cae a la proporción.
+  const nivel =
+    pilar?.nivel ??
+    (pilar?.max
+      ? Math.min(3, Math.floor((1 - pilar.score / pilar.max) * 4))
+      : 3)
+  return COLORES[nivel] ?? COLORES[COLORES.length - 1]
 }
 
 /**
@@ -76,15 +96,28 @@ export default function ResultadoStressTest({
       </div>
       <div className="flex flex-col gap-4 mb-12">
         {result.pilares.map((p) => {
-          const c = bandColor(p.score)
+          const c = bandColor(p)
+          const max = p.max ?? 25
           return (
             <div key={p.key}>
               <div className="flex justify-between items-baseline mb-1.5 gap-3">
-                <span className="font-body text-white/80 text-sm">{p.name}</span>
-                <span className={`font-body text-sm font-semibold text-right ${c.text}`}>{p.score}/25 · {p.bandTitle}</span>
+                <span className="font-body text-white/80 text-sm">
+                  {p.name}
+                  {/* El pilar más bajo se señala acá, que es donde se mira primero. */}
+                  {p.esFoco && result.foco && (
+                    <span className="ml-2 inline-block rounded-full border border-gold/40 bg-gold/10 px-2.5 py-0.5 font-body font-semibold text-gold text-[11px] align-middle">
+                      {result.foco.etiqueta}
+                    </span>
+                  )}
+                </span>
+                {/* `etiqueta` viene del servidor ya escrita como corresponda
+                    al cuestionario: "22 / 25" o "4,4 / 5,0". */}
+                <span className={`font-body text-sm font-semibold text-right ${c.text}`}>
+                  {p.etiqueta ?? `${p.score}/${max}`} · {p.bandTitle}
+                </span>
               </div>
               <div className="h-2.5 bg-white/8 print-track rounded-full overflow-hidden">
-                <div className={`h-full rounded-full print-keep ${c.bar} transition-all duration-700`} style={{ width: `${(p.score / 25) * 100}%` }} />
+                <div className={`h-full rounded-full print-keep ${c.bar} transition-all duration-700`} style={{ width: `${(p.score / max) * 100}%` }} />
               </div>
             </div>
           )
@@ -96,12 +129,12 @@ export default function ResultadoStressTest({
       <div className="flex flex-col gap-5 mb-12">
         {result.pilares.map((p) => (
           <div key={p.key} className="rounded-xl border border-white/10 bg-white/3 p-6">
-            <p className="font-body font-semibold text-white text-sm mb-2">{p.name} — <span className={bandColor(p.score).text}>{p.bandTitle}</span></p>
+            <p className="font-body font-semibold text-white text-sm mb-2">{p.name} — <span className={bandColor(p).text}>{p.bandTitle}</span></p>
             {p.bandBullets?.length > 0 ? (
               <ul className="flex flex-col gap-2 mt-3">
                 {p.bandBullets.map((b, i) => (
                   <li key={i} className="font-body text-white/65 text-sm leading-relaxed flex gap-2.5">
-                    <span className={`${bandColor(p.score).text} shrink-0`} aria-hidden="true">•</span>
+                    <span className={`${bandColor(p).text} shrink-0`} aria-hidden="true">•</span>
                     <span>{b}</span>
                   </li>
                 ))}
@@ -130,21 +163,72 @@ export default function ResultadoStressTest({
         )}
       </div>
 
+      {/*
+        El cierre: por qué conviene conversarlo y con quién.
+
+        El tono lo da el nivel alcanzado y el tema el pilar de foco, así que
+        viene armado del servidor para esa persona. Si el cuestionario no tiene
+        agenda configurada no se muestra nada acá y queda el botón de siempre.
+      */}
+      {result.cierre && (
+        <div className="rounded-2xl border border-gold/30 bg-gold/5 px-6 py-7 mb-10 no-print">
+          {result.cierre.porNivel && (
+            <p className="font-body text-white/85 text-[15px] leading-relaxed mb-3">
+              {result.cierre.porNivel}
+            </p>
+          )}
+          {result.cierre.porFoco && (
+            <p className="font-body text-white/85 text-[15px] leading-relaxed mb-3">
+              {result.cierre.porFoco}
+            </p>
+          )}
+          {result.cierre.pasoConcreto && (
+            <p className="font-body text-white/70 text-sm leading-relaxed mb-6">
+              {result.cierre.pasoConcreto}
+            </p>
+          )}
+
+          <div className="flex flex-wrap items-center gap-5">
+            <Button
+              asChild
+              className="bg-gold text-white hover:bg-gold/90 border-0 rounded-full px-8 h-12 font-body font-semibold text-sm gap-2"
+            >
+              <a href={result.cierre.agendaUrl} target="_blank" rel="noopener noreferrer">
+                {result.cierre.textoBoton} <CalendarCheck size={16} />
+              </a>
+            </Button>
+            {result.cierre.enlaceSecundario && (
+              <a
+                href={result.cierre.enlaceSecundario.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-body text-white/55 text-sm underline underline-offset-4 hover:text-gold transition-colors"
+              >
+                {result.cierre.enlaceSecundario.texto}
+              </a>
+            )}
+          </div>
+        </div>
+      )}
+
       <div className="flex flex-col sm:flex-row gap-4 no-print">
-        <Button
-          asChild
-          className="bg-gold text-white hover:bg-gold/90 border-0 rounded-full px-8 h-12 font-body font-semibold text-sm gap-2"
-        >
-          <a
-            href={`${WHATSAPP}?text=${encodeURIComponent(
-              `Hola, hice el ${corto} y mi resultado fue "${result.global.title}". Quiero conversar los próximos pasos.`,
-            )}`}
-            target="_blank"
-            rel="noopener noreferrer"
+        {/* Sin agenda configurada, el contacto sigue siendo por WhatsApp. */}
+        {!result.cierre && (
+          <Button
+            asChild
+            className="bg-gold text-white hover:bg-gold/90 border-0 rounded-full px-8 h-12 font-body font-semibold text-sm gap-2"
           >
-            Agendar una conversación <MessageCircle size={16} />
-          </a>
-        </Button>
+            <a
+              href={`${WHATSAPP}?text=${encodeURIComponent(
+                `Hola, hice el ${corto} y mi resultado fue "${result.global.title}". Quiero conversar los próximos pasos.`,
+              )}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Agendar una conversación <MessageCircle size={16} />
+            </a>
+          </Button>
+        )}
         <Button
           variant="ghost"
           onClick={() => window.print()}

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { ChevronLeft, ChevronRight, Download, Loader2 } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { adminApi } from '@/lib/adminApi'
+import Guia from './Guia'
 
 const nivelColor = {
   alto: 'text-emerald-400',
@@ -72,6 +73,7 @@ export default function AdminResultados() {
       <div className="flex items-start justify-between gap-4 flex-wrap mb-2">
         <h1 className="font-display font-bold text-white text-2xl">Resultados</h1>
         <Button
+          data-guia="exportar"
           onClick={descargar}
           disabled={descargando || !datos?.total}
           className="bg-gold text-white hover:bg-gold/90 border-0 rounded-full px-5 h-10 font-body font-semibold text-xs gap-2 disabled:opacity-40"
@@ -80,11 +82,15 @@ export default function AdminResultados() {
           Exportar a Excel
         </Button>
       </div>
-      <p className="font-body text-white/50 text-sm mb-6">
+      <p className="font-body text-white/50 text-sm mb-5">
         Cada persona que completó una autoevaluación, con sus datos y su puntaje.
       </p>
 
-      <div className="flex flex-wrap gap-3 mb-6">
+      <div className="mb-5">
+        <Guia tema="resultados" listo={estado === 'ok'} />
+      </div>
+
+      <div data-guia="filtros" className="flex flex-wrap gap-3 mb-6">
         <select
           value={filtros.assessmentKey}
           onChange={(e) => cambiarFiltro('assessmentKey', e.target.value)}

@@ -38,6 +38,13 @@ function Dato({ etiqueta, children }) {
  * diferencia: lo que importa no es sólo el tamaño de la brecha sino en qué
  * nivel está cada una (dos miradas bajas y coincidentes no son buena noticia).
  */
+/** Cómo leer la dispersión de las respuestas, en palabras. */
+const ACUERDO = {
+  alto: { texto: 'Coinciden entre sí', color: 'text-emerald-400/80' },
+  medio: { texto: 'Coinciden a medias', color: 'text-yellow-300/80' },
+  bajo: { texto: 'Hay miradas muy distintas', color: 'text-orange-400/90' },
+}
+
 function Pilar({ p }) {
   const lectura = LECTURA[p.lectura] ?? LECTURA.alineado
   const pct = (v) => `${Math.min(100, (v / p.maxPilar) * 100)}%`
@@ -49,7 +56,7 @@ function Pilar({ p }) {
         <p className={`font-body text-xs ${lectura.color}`}>
           {lectura.texto}
           {p.lectura !== 'alineado' && (
-            <span className="text-white/30"> · {p.gap > 0 ? '+' : ''}{p.gap}</span>
+            <span className="text-white/30"> · {p.etiquetaGap ?? `${p.gap > 0 ? '+' : ''}${p.gap}`}</span>
           )}
         </p>
       </div>
@@ -61,8 +68,8 @@ function Pilar({ p }) {
         <div className="flex-1 h-2 rounded-full bg-white/8 overflow-hidden">
           <div className="h-full rounded-full bg-gold" style={{ width: pct(p.auto) }} />
         </div>
-        <span className="font-body text-white/70 text-xs w-14 text-right shrink-0">
-          {p.auto} / {p.maxPilar}
+        <span className="font-body text-white/70 text-xs w-16 text-right shrink-0">
+          {p.etiquetaAuto ?? `${p.auto} / ${p.maxPilar}`}
         </span>
       </div>
 
@@ -73,8 +80,8 @@ function Pilar({ p }) {
         <div className="flex-1 h-2 rounded-full bg-white/8 overflow-hidden">
           <div className="h-full rounded-full bg-sky-400" style={{ width: pct(p.terceros) }} />
         </div>
-        <span className="font-body text-white/70 text-xs w-14 text-right shrink-0">
-          {p.terceros} / {p.maxPilar}
+        <span className="font-body text-white/70 text-xs w-16 text-right shrink-0">
+          {p.etiquetaTerceros ?? `${p.terceros} / ${p.maxPilar}`}
         </span>
       </div>
 
@@ -82,6 +89,22 @@ function Pilar({ p }) {
       {p.bandaTerceros && (
         <p className="font-body text-white/35 text-xs mt-2 pl-[5.75rem]">
           Según su equipo: {p.bandaTerceros}
+        </p>
+      )}
+
+      {/*
+        Cuánto coinciden entre sí. Un promedio de 15 con todos puntuando 15 no
+        dice lo mismo que uno donde alguien puso 10 y otro 20: en el segundo
+        caso la persona se comporta distinto según con quién.
+      */}
+      {p.desvio != null && p.minimo !== p.maximo && (
+        <p className="font-body text-xs mt-1 pl-[5.75rem]">
+          <span className={ACUERDO[p.acuerdo]?.color ?? 'text-white/35'}>
+            {ACUERDO[p.acuerdo]?.texto ?? ''}
+          </span>
+          <span className="text-white/30">
+            {' '}· puntuaron entre {p.minimo} y {p.maximo} (desvío {p.desvio})
+          </span>
         </p>
       )}
     </div>
@@ -135,6 +158,11 @@ export default function AdminDetalle360() {
   }
 
   const c = d.comparativo
+  // El comparativo trae los grupos con su nombre; así la lista de arriba puede
+  // decir "Su jefatura" en lugar de la clave interna.
+  const nombreVinculo = Object.fromEntries(
+    (c?.grupos ?? []).map((g) => [g.key, g.label]),
+  )
   const respondieron = d.evaluadores.filter((e) => e.estado === 'respondido').length
 
   return (
@@ -176,7 +204,13 @@ export default function AdminDetalle360() {
           {d.evaluadores.map((e) => (
             <div key={e.email} className="flex items-center justify-between gap-3">
               <div className="min-w-0">
-                <p className="font-body text-white/80 text-sm truncate">{e.nombre}</p>
+                <p className="font-body text-white/80 text-sm truncate">
+                  {e.nombre}
+                  {/* De qué grupo es, con el nombre que le puso el cuestionario. */}
+                  {e.vinculo && nombreVinculo[e.vinculo] && (
+                    <span className="text-white/35"> · {nombreVinculo[e.vinculo]}</span>
+                  )}
+                </p>
                 <p className="font-body text-white/35 text-xs truncate">{e.email}</p>
               </div>
               {e.estado === 'respondido' ? (
@@ -277,6 +311,80 @@ export default function AdminDetalle360() {
               <Pilar key={p.key} p={p} />
             ))}
           </section>
+
+          {/* La mirada de cada grupo */}
+          {(c.grupos ?? []).length > 0 && (
+            <section className="rounded-xl border border-white/10 bg-white/3 p-5 mb-4">
+              <h2 className="font-display font-bold text-white text-lg mb-1">
+                Según quién lo mira
+              </h2>
+              <p className="font-body text-white/40 text-xs mb-4">
+                La misma comparación, abierta por el vínculo de cada evaluador con la persona.
+              </p>
+
+              <div className="flex flex-col gap-4">
+                {c.grupos.map((g) => (
+                  <div key={g.key} className="rounded-lg border border-white/8 p-4">
+                    <div className="flex items-baseline justify-between gap-3 mb-3 flex-wrap">
+                      <h3 className="font-body font-semibold text-gold text-sm">{g.label}</h3>
+                      <p className="font-body text-white/35 text-xs">
+                        {g.respondieron} de {g.invitados}{' '}
+                        {g.invitados === 1 ? 'respondió' : 'respondieron'}
+                      </p>
+                    </div>
+
+                    {g.visible ? (
+                      <>
+                        <p className="font-body text-white/70 text-sm mb-3">
+                          {g.etiquetaTotal ?? `${g.total} de ${c.maxTotal}`} ·{' '}
+                          {g.gapTotal > 0
+                            ? `${g.gapTotal} puntos por debajo de su autoevaluación`
+                            : g.gapTotal < 0
+                              ? `${Math.abs(g.gapTotal)} puntos por encima de su autoevaluación`
+                              : 'coincide con su autoevaluación'}
+                        </p>
+                        <div className="flex flex-col gap-1.5">
+                          {g.pilares.map((p) => (
+                            <div key={p.key} className="flex items-baseline justify-between gap-3">
+                              <span className="font-body text-white/60 text-xs min-w-0 truncate">
+                                {p.name}
+                              </span>
+                              <span className="font-body text-xs shrink-0">
+                                <span className="text-sky-300">
+                                  {p.etiquetaTerceros ?? p.terceros}
+                                </span>
+                                <span
+                                  className={
+                                    Math.abs(p.gap) <= 2
+                                      ? 'text-white/30'
+                                      : p.gap > 0
+                                        ? 'text-amber-400/90'
+                                        : 'text-emerald-400/90'
+                                  }
+                                >
+                                  {' '}
+                                  ({p.etiquetaGap ?? `${p.gap > 0 ? '+' : ''}${p.gap}`})
+                                </span>
+                              </span>
+                            </div>
+                          ))}
+                        </div>
+                      </>
+                    ) : (
+                      <p className="font-body text-white/40 text-xs leading-relaxed">
+                        {g.respondieron === 0
+                          ? 'Todavía no respondió nadie de este grupo.'
+                          : `No se muestra por separado: hacen falta ${g.minimo} respuestas y hay ` +
+                            `${g.respondieron}. Con menos, el promedio del grupo sería la respuesta ` +
+                            'de una sola persona. Lo que respondieron igual cuenta en el promedio ' +
+                            'general de arriba.'}
+                      </p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
 
           <Link
             to={`/admin/resultados/${d.submissionId}`}

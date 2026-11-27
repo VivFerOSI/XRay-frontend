@@ -23,6 +23,7 @@ const AdminResultados = lazy(() => import('./pages/admin/AdminResultados'))
 const AdminDetalleResultado = lazy(() => import('./pages/admin/AdminDetalleResultado'))
 const AdminEvaluaciones360 = lazy(() => import('./pages/admin/AdminEvaluaciones360'))
 const AdminDetalle360 = lazy(() => import('./pages/admin/AdminDetalle360'))
+const AdminIniciar360 = lazy(() => import('./pages/admin/AdminIniciar360'))
 
 /** Sitio público: navbar y pie alrededor de cada página. */
 function SitioPublico() {
@@ -58,6 +59,7 @@ function App() {
                 <Route path="resultados" element={<AdminResultados />} />
                 <Route path="resultados/:id" element={<AdminDetalleResultado />} />
                 <Route path="evaluaciones-360" element={<AdminEvaluaciones360 />} />
+                <Route path="evaluaciones-360/nueva" element={<AdminIniciar360 />} />
                 <Route path="evaluaciones-360/:submissionId" element={<AdminDetalle360 />} />
               </Route>
             </>

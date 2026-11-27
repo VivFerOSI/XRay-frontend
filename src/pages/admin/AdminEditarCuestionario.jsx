@@ -1,30 +1,29 @@
 import { useEffect, useState } from 'react'
-import { Link, useParams } from 'react-router-dom'
+import { Link, useParams, useSearchParams } from 'react-router-dom'
 import { ArrowLeft, Check, Loader2, Plus, Save, TriangleAlert } from 'lucide-react'
 import { Button } from '@/components/ui/button'
 import { adminApi } from '@/lib/adminApi'
 import ControlesOrden from './ControlesOrden'
-
-const campo =
-  'w-full bg-white/4 border border-white/10 rounded-lg px-3 py-2.5 text-white font-body text-sm ' +
-  'focus:outline-none focus:border-gold transition-colors duration-150 resize-y'
-
-const numero =
-  'w-16 bg-white/4 border border-white/10 rounded px-2 py-1 text-white font-body text-xs ' +
-  'focus:outline-none focus:border-gold text-center'
-
-/** Textarea que crece con el contenido, para no editar textos largos en una ranura. */
-function Texto({ value, onChange, filas = 2, ...props }) {
-  return (
-    <textarea
-      value={value ?? ''}
-      onChange={(e) => onChange(e.target.value)}
-      rows={filas}
-      className={campo}
-      {...props}
-    />
-  )
-}
+import Guia from './Guia'
+import Editor360 from './Editor360'
+import {
+  SeccionAbiertas,
+  SeccionCierre,
+  SeccionFoco,
+  SeccionInvitacion360,
+  SeccionSeguimiento,
+} from './EditorCierre'
+import {
+  Campo,
+  ListaTextos,
+  Seccion,
+  SeccionCruces,
+  SeccionDatosPrevios,
+  SeccionNorte,
+  SeccionPresentacionPublica,
+  Texto,
+  numero,
+} from './EditorCampos'
 
 /** Mueve un elemento dentro de un array, en el lugar. */
 function mover(lista, desde, hacia) {
@@ -34,13 +33,18 @@ function mover(lista, desde, hacia) {
 
 export default function AdminEditarCuestionario() {
   const { key } = useParams()
+  // Se puede llegar con una sección pedida (?seccion=360): se abre de entrada
+  // en vez de obligar a buscarla entre todas.
+  const [params] = useSearchParams()
   const [def, setDef] = useState(null)
   const [estado, setEstado] = useState('cargando')
   const [error, setError] = useState('')
   const [guardando, setGuardando] = useState(false)
   const [guardado, setGuardado] = useState(false)
   const [sucio, setSucio] = useState(false)
-  const [abierto, setAbierto] = useState(null)
+  const [abierto, setAbierto] = useState(
+    params.get('seccion') === '360' ? '__360' : null,
+  )
 
   useEffect(() => {
     adminApi
@@ -109,6 +113,18 @@ export default function AdminEditarCuestionario() {
   }
 
   const totalPreguntas = def.pilares.reduce((n, p) => n + p.questions.length, 0)
+  // Los cortes se siguen escribiendo en suma aunque el informe muestre
+  // promedios: convertirlos acá sería cambiar lo que ya está guardado. En su
+  // lugar se muestra la equivalencia al lado, para no tener que hacer la cuenta.
+  const enPromedio = def.escalaPresentacion === 'promedio'
+  const prom = (valor, preguntas) =>
+    preguntas > 0 ? (valor / preguntas).toFixed(1).replace('.', ',') : '—'
+  // El 360° no se ofrece hasta que estén todas: quien responde habla de otra
+  // persona y el texto en primera no tiene sentido ahí.
+  const faltanTerceras = def.pilares.reduce(
+    (n, p) => n + p.questions.filter((q) => !q.textoTercera?.trim()).length,
+    0,
+  )
 
   return (
     <div className="max-w-3xl pb-28">
@@ -120,27 +136,82 @@ export default function AdminEditarCuestionario() {
       </Link>
 
       <h1 className="font-display font-bold text-white text-2xl mb-1">{def.title}</h1>
-      <p className="font-body text-white/45 text-sm mb-8">
+      <p data-guia="resumen" className="font-body text-white/45 text-sm mb-5">
         {def.pilares.length} pilares · {totalPreguntas} afirmaciones · puntaje de{' '}
         {totalPreguntas} a {totalPreguntas * 5}
       </p>
 
+      <div className="mb-5">
+        <Guia tema="editor" />
+      </div>
+
       {/* Textos generales */}
-      <section className="rounded-xl border border-white/10 bg-white/3 p-5 mb-5">
-        <h2 className="font-body font-semibold text-white text-sm mb-4">Presentación</h2>
-        <div className="flex flex-col gap-4">
-          <label className="flex flex-col gap-1.5">
-            <span className="font-body text-[11px] uppercase tracking-wider text-white/40">Título</span>
-            <Texto value={def.title} filas={1} onChange={(v) => editar((d) => { d.title = v })} />
-          </label>
-          <label className="flex flex-col gap-1.5">
-            <span className="font-body text-[11px] uppercase tracking-wider text-white/40">
-              Texto de la pantalla inicial
-            </span>
-            <Texto value={def.intro} filas={3} onChange={(v) => editar((d) => { d.intro = v })} />
-          </label>
-        </div>
-      </section>
+      <Seccion
+        id="__textos"
+        marca="seccion-textos"
+        titulo="Título y presentación"
+        resumen="lo primero que se ve"
+        abierto={abierto}
+        setAbierto={setAbierto}
+      >
+        <Campo etiqueta="Título">
+          <Texto value={def.title} filas={1} onChange={(v) => editar((d) => { d.title = v })} />
+        </Campo>
+        <Campo etiqueta="Texto de la pantalla inicial">
+          <Texto value={def.intro} filas={3} onChange={(v) => editar((d) => { d.intro = v })} />
+        </Campo>
+      </Seccion>
+
+      <Seccion
+        id="__publica"
+        marca="seccion-publica"
+        titulo="Cómo se presenta en el sitio"
+        resumen="página de Servicios"
+        abierto={abierto}
+        setAbierto={setAbierto}
+      >
+        <SeccionPresentacionPublica def={def} editar={editar} />
+      </Seccion>
+
+      <Seccion
+        id="__previos"
+        marca="seccion-previos"
+        titulo="Datos que se piden antes de empezar"
+        resumen={`${def.orgFields?.length ?? 0} campos`}
+        abierto={abierto}
+        setAbierto={setAbierto}
+      >
+        <SeccionDatosPrevios def={def} editar={editar} />
+      </Seccion>
+
+      <Seccion
+        id="__norte"
+        marca="seccion-norte"
+        titulo="La pregunta del norte"
+        resumen={`${def.norteOptions?.length ?? 0} opciones`}
+        abierto={abierto}
+        setAbierto={setAbierto}
+      >
+        <SeccionNorte def={def} editar={editar} />
+      </Seccion>
+
+      {/* Evaluación 360° */}
+      <Seccion
+        id="__360"
+        marca="seccion-360"
+        titulo="Evaluación 360°"
+        resumen={
+          def.evaluacion360
+            ? faltanTerceras > 0
+              ? `faltan ${faltanTerceras} textos`
+              : `${(def.vinculos360 ?? []).length || 'sin'} grupos`
+            : 'desactivada'
+        }
+        abierto={abierto}
+        setAbierto={setAbierto}
+      >
+        <Editor360 def={def} editar={editar} faltanTerceras={faltanTerceras} />
+      </Seccion>
 
       {/* Pilares */}
       {def.pilares.map((pilar, iPilar) => {
@@ -148,7 +219,11 @@ export default function AdminEditarCuestionario() {
         const minPilar = pilar.questions.length
         const maxPilar = pilar.questions.length * 5
         return (
-          <section key={pilar.key} className="rounded-xl border border-white/10 bg-white/3 mb-3 overflow-hidden">
+          <section
+            key={pilar.key}
+            data-guia={iPilar === 0 ? 'pilares' : undefined}
+            className="rounded-xl border border-white/10 bg-white/3 mb-3 overflow-hidden"
+          >
             <div className="flex items-center gap-2 pr-4">
               <button
                 onClick={() => setAbierto(expandido ? null : pilar.key)}
@@ -198,10 +273,28 @@ export default function AdminEditarCuestionario() {
                     {pilar.questions.map((q, iQ) => (
                       <div key={iQ} className="flex gap-2 items-start">
                         <span className="font-body text-gold text-xs pt-3 w-5 shrink-0 text-right">{q.id}</span>
-                        <Texto
-                          value={q.text}
-                          onChange={(v) => editar((d) => { d.pilares[iPilar].questions[iQ].text = v })}
-                        />
+                        <div className="flex-1 flex flex-col gap-1.5">
+                          <Texto
+                            value={q.text}
+                            onChange={(v) => editar((d) => { d.pilares[iPilar].questions[iQ].text = v })}
+                          />
+                          {def.evaluacion360 && (
+                            <>
+                              <Texto
+                                value={q.textoTercera}
+                                placeholder="La misma afirmación, hablando de la persona evaluada"
+                                onChange={(v) =>
+                                  editar((d) => { d.pilares[iPilar].questions[iQ].textoTercera = v })
+                                }
+                              />
+                              {!q.textoTercera?.trim() && (
+                                <span className="font-body text-amber-400/70 text-[11px]">
+                                  Falta la versión en tercera persona
+                                </span>
+                              )}
+                            </>
+                          )}
+                        </div>
                         <div className="pt-1.5">
                           <ControlesOrden
                             indice={iQ}
@@ -240,6 +333,12 @@ export default function AdminEditarCuestionario() {
                     </p>
                     <p className="font-body text-white/30 text-[11px]">
                       Con {pilar.questions.length} afirmaciones, el rango va de {minPilar} a {maxPilar}
+                      {enPromedio && (
+                        <span className="text-sky-300/70">
+                          {' '}· en el informe, de {prom(minPilar, pilar.questions.length)} a{' '}
+                          {prom(maxPilar, pilar.questions.length)}
+                        </span>
+                      )}
                     </p>
                   </div>
 
@@ -264,6 +363,12 @@ export default function AdminEditarCuestionario() {
                             aria-label="Puntaje máximo"
                           />
                           <span className="font-body text-white/35 text-xs">puntos</span>
+                          {enPromedio && (
+                            <span className="font-body text-sky-300/70 text-xs">
+                              ({prom(banda.min, pilar.questions.length)} a{' '}
+                              {prom(banda.max, pilar.questions.length)})
+                            </span>
+                          )}
                         </div>
                         <div className="flex flex-col gap-3">
                           <Texto
@@ -327,7 +432,7 @@ export default function AdminEditarCuestionario() {
       </button>
 
       {/* Niveles globales */}
-      <section className="rounded-xl border border-white/10 bg-white/3 mb-3 overflow-hidden">
+      <section data-guia="global" className="rounded-xl border border-white/10 bg-white/3 mb-3 overflow-hidden">
         <button
           onClick={() => setAbierto(abierto === '__global' ? null : '__global')}
           className="w-full flex items-center justify-between gap-3 p-5 text-left hover:bg-white/3"
@@ -342,6 +447,12 @@ export default function AdminEditarCuestionario() {
           <div className="px-5 pb-5 flex flex-col gap-4 border-t border-white/8 pt-5">
             <p className="font-body text-white/30 text-[11px]">
               Con {totalPreguntas} afirmaciones, el rango va de {totalPreguntas} a {totalPreguntas * 5}
+              {enPromedio && (
+                <span className="text-sky-300/70">
+                  {' '}· en el informe, de {prom(totalPreguntas, totalPreguntas)} a{' '}
+                  {prom(totalPreguntas * 5, totalPreguntas)}
+                </span>
+              )}
             </p>
             {def.globalBands.map((g, iG) => (
               <div key={g.level} className="rounded-lg border border-white/8 p-4">
@@ -363,6 +474,11 @@ export default function AdminEditarCuestionario() {
                     aria-label="Puntaje máximo"
                   />
                   <span className="font-body text-white/35 text-xs">puntos</span>
+                  {enPromedio && (
+                    <span className="font-body text-sky-300/70 text-xs">
+                      ({prom(g.min, totalPreguntas)} a {prom(g.max, totalPreguntas)})
+                    </span>
+                  )}
                 </div>
                 <div className="flex flex-col gap-3">
                   <Texto value={g.title} filas={1} placeholder="Título"
@@ -379,6 +495,79 @@ export default function AdminEditarCuestionario() {
           </div>
         )}
       </section>
+
+      {/* Devolución general */}
+      <Seccion
+        id="__lectura"
+        titulo="Lectura general del informe"
+        resumen={`${def.lecturaGeneral?.length ?? 0} párrafos`}
+        abierto={abierto}
+        setAbierto={setAbierto}
+      >
+        <ListaTextos
+          etiqueta="Párrafos"
+          ayuda="Van al principio de la devolución, antes del semáforo de pilares. Son iguales para todos."
+          items={def.lecturaGeneral ?? []}
+          filas={4}
+          onCambio={(v) => editar((d) => { d.lecturaGeneral = v })}
+        />
+      </Seccion>
+
+      {(def.cruces?.length ?? 0) > 0 && (
+        <Seccion
+          id="__cruces"
+          titulo="Cierres combinados (norte × nivel)"
+          resumen={`${def.cruces.length} combinaciones`}
+          abierto={abierto}
+          setAbierto={setAbierto}
+        >
+          <SeccionCruces def={def} editar={editar} />
+        </Seccion>
+      )}
+
+      <Seccion
+        id="__abiertas"
+        marca="seccion-abiertas"
+        titulo="Preguntas de texto libre"
+        resumen={`${def.preguntasAbiertas?.length ?? 0} preguntas`}
+        abierto={abierto}
+        setAbierto={setAbierto}
+      >
+        <SeccionAbiertas def={def} editar={editar} />
+      </Seccion>
+
+      <Seccion
+        id="__foco"
+        marca="seccion-foco"
+        titulo="El pilar que se propone trabajar"
+        resumen={def.etiquetaFoco?.trim() || 'Pilar de foco'}
+        abierto={abierto}
+        setAbierto={setAbierto}
+      >
+        <SeccionFoco def={def} editar={editar} />
+      </Seccion>
+
+      <Seccion
+        id="__cierre"
+        marca="seccion-cierre"
+        titulo="Cierre del informe"
+        resumen={def.cierre?.agendaUrl?.trim() ? 'con agenda' : 'sin agenda'}
+        abierto={abierto}
+        setAbierto={setAbierto}
+      >
+        <SeccionCierre def={def} editar={editar} />
+      </Seccion>
+
+      <Seccion
+        id="__seguimiento"
+        marca="seccion-seguimiento"
+        titulo="Segunda medición"
+        resumen={def.seguimiento?.activo ? 'habilitada' : 'desactivada'}
+        abierto={abierto}
+        setAbierto={setAbierto}
+      >
+        <SeccionSeguimiento def={def} editar={editar} />
+      </Seccion>
 
       {/* Barra de guardado */}
       <div className="fixed bottom-0 left-0 right-0 lg:left-64 bg-navy-deep/95 backdrop-blur border-t border-white/10 px-6 lg:px-10 py-4">
@@ -397,6 +586,7 @@ export default function AdminEditarCuestionario() {
             )}
           </p>
           <Button
+            data-guia="guardar"
             onClick={guardar}
             disabled={!sucio || guardando}
             className="bg-gold text-white hover:bg-gold/90 border-0 rounded-full px-6 h-10 font-body font-semibold text-xs gap-2 disabled:opacity-40 shrink-0"

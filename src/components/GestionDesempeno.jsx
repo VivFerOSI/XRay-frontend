@@ -1,6 +1,8 @@
+import { useEffect, useState } from 'react'
 import { motion } from 'framer-motion'
 import { Link } from 'react-router-dom'
 import { ArrowRight } from 'lucide-react'
+import { stressTestApi } from '@/lib/stressTestApi'
 
 /**
  * Las dos autoevaluaciones de gestión del desempeño, al tope de Servicios.
@@ -17,22 +19,53 @@ import { ArrowRight } from 'lucide-react'
  * cuestionario porque presentan al par, no a cada uno por separado.
  */
 
-const PERSPECTIVAS = [
+/** Los cuestionarios de este grupo son los que se ofrecen en este bloque. */
+const GRUPO = 'gestion-desempeno'
+
+/**
+ * Lo que se muestra si el listado no llega.
+ *
+ * El backend se apaga cuando no hay tráfico y el primer pedido puede tardar o
+ * fallar: antes que dejar un hueco en la página de Servicios, se ofrecen las
+ * dos autoevaluaciones que están publicadas desde el principio.
+ */
+const RESPALDO = [
   {
-    to: '/autoevaluacion/evaluador',
-    titulo: 'Autoevaluación del Evaluador',
-    bajada: 'Para quienes conducen el proceso de evaluación y desarrollo.',
+    key: 'evaluador',
+    nombrePublico: 'Autoevaluación del Evaluador',
+    orientadoA: 'Para quienes conducen el proceso de evaluación y desarrollo.',
   },
   {
     // La clave del cuestionario sigue siendo `lider`: se ofrece con otro
     // nombre, pero cambiarla rompería los informes ya emitidos.
-    to: '/autoevaluacion/lider',
-    titulo: 'Autoevaluación de la Persona Evaluada',
-    bajada: 'Para quienes participan como evaluados y gestionan su propio crecimiento.',
+    key: 'lider',
+    nombrePublico: 'Autoevaluación de la Persona Evaluada',
+    orientadoA:
+      'Para quienes participan como evaluados y gestionan su propio crecimiento.',
   },
 ]
 
 export default function GestionDesempeno() {
+  // Se arranca con el respaldo para que el bloque no parpadee: si el listado
+  // llega y trae algo de este grupo, lo reemplaza.
+  const [perspectivas, setPerspectivas] = useState(RESPALDO)
+
+  useEffect(() => {
+    let vigente = true
+    stressTestApi
+      .list()
+      .then((todos) => {
+        const delGrupo = todos.filter((a) => a.grupo === GRUPO)
+        if (vigente && delGrupo.length > 0) setPerspectivas(delGrupo)
+      })
+      .catch(() => {
+        /* se queda el respaldo */
+      })
+    return () => {
+      vigente = false
+    }
+  }, [])
+
   return (
     <section className="bg-navy-deep">
       <motion.div
@@ -59,17 +92,23 @@ export default function GestionDesempeno() {
           Elegí tu perspectiva
         </p>
 
-        <div className="grid sm:grid-cols-2 gap-4 text-left">
-          {PERSPECTIVAS.map((p) => (
+        <div
+          className={`grid gap-4 text-left ${
+            perspectivas.length === 1 ? 'max-w-md mx-auto' : 'sm:grid-cols-2'
+          }`}
+        >
+          {perspectivas.map((p) => (
             <Link
-              key={p.to}
-              to={p.to}
+              key={p.key}
+              to={`/autoevaluacion/${p.key}`}
               className="group rounded-2xl border border-white/12 bg-white/4 p-6 hover:border-gold/45 hover:bg-white/6 transition-colors duration-200"
             >
               <h3 className="font-display font-bold text-white text-lg leading-snug mb-2 group-hover:text-gold transition-colors duration-200">
-                {p.titulo}
+                {p.nombrePublico}
               </h3>
-              <p className="font-body text-white/55 text-sm leading-relaxed mb-5">{p.bajada}</p>
+              <p className="font-body text-white/55 text-sm leading-relaxed mb-5">
+                {p.orientadoA ?? p.subtitulo}
+              </p>
               <span className="inline-flex items-center gap-1.5 font-body font-semibold text-gold text-sm">
                 Hacer la autoevaluación
                 <ArrowRight

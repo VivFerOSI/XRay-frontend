@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { ChevronLeft, ChevronRight, Loader2 } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Loader2, Plus } from 'lucide-react'
+import { Button } from '@/components/ui/button'
 import { adminApi } from '@/lib/adminApi'
+import Guia from './Guia'
+import Config360 from './Config360'
 
 const inputClass =
   'bg-transparent border border-white/15 rounded-lg px-3 h-9 text-white font-body text-sm ' +
@@ -71,12 +74,29 @@ export default function AdminEvaluaciones360() {
 
   return (
     <div className="max-w-6xl">
-      <h1 className="font-display font-bold text-white text-2xl mb-2">Evaluaciones 360°</h1>
-      <p className="font-body text-white/50 text-sm mb-6">
+      <div className="flex items-start justify-between gap-4 mb-2 flex-wrap">
+        <h1 className="font-display font-bold text-white text-2xl">Evaluaciones 360°</h1>
+        <Button
+          asChild
+          data-guia="nueva"
+          className="bg-gold text-white hover:bg-gold/90 border-0 rounded-full px-5 h-9 font-body font-semibold text-xs gap-2"
+        >
+          <Link to="/admin/evaluaciones-360/nueva">
+            <Plus size={14} /> Nueva evaluación 360°
+          </Link>
+        </Button>
+      </div>
+      <p className="font-body text-white/50 text-sm mb-5">
         Quién invitó a su equipo a evaluarlo, cuántos respondieron y en qué quedó la comparación.
       </p>
 
-      <div className="flex flex-wrap gap-3 mb-6">
+      <div className="mb-5">
+        <Guia tema="evaluaciones360" listo={estado === 'ok'} />
+      </div>
+
+      <Config360 />
+
+      <div data-guia="filtros" className="flex flex-wrap gap-3 mb-6">
         <select
           value={filtros.assessmentKey}
           onChange={(e) => cambiarFiltro('assessmentKey', e.target.value)}
@@ -112,12 +132,23 @@ export default function AdminEvaluaciones360() {
       {estado === 'ok' && datos && (
         <>
           {datos.total === 0 ? (
-            <p className="font-body text-white/40 text-sm py-10 text-center border border-white/10 rounded-xl">
-              Todavía nadie inició una evaluación 360°.
-            </p>
+            <div className="py-12 px-6 text-center border border-white/10 rounded-xl">
+              <p className="font-body text-white/55 text-sm mb-2">
+                Todavía no hay ninguna evaluación 360°.
+              </p>
+              {/*
+                La pantalla vacía explica cómo empieza una: hay dos caminos y
+                ninguno es evidente desde acá.
+              */}
+              <p className="font-body text-white/35 text-xs leading-relaxed max-w-lg mx-auto">
+                Una ronda empieza de dos formas: la arranca la propia persona desde su informe,
+                al terminar la autoevaluación, o la armás vos acá con "Nueva evaluación 360°"
+                eligiendo a quién evaluar y quiénes van a responder.
+              </p>
+            </div>
           ) : (
             <div className="overflow-x-auto rounded-xl border border-white/10">
-              <table className="w-full text-left">
+              <table data-guia="tabla" className="w-full text-left">
                 <thead>
                   <tr className="border-b border-white/10 bg-white/3">
                     {['Fecha', 'Persona', 'Cuestionario', 'Respuestas', 'Estado', 'Plazo'].map((h) => (
